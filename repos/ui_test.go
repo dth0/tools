@@ -229,6 +229,52 @@ func TestPickerHostFilter(t *testing.T) {
 	}
 }
 
+func TestFindMatchesName(t *testing.T) {
+	rels := []string{
+		"gitlab.example.com/ops/tools/repos",
+		"gitlab.example.com/ops/platform/vault",
+		"gitlab.example.com/ops/ci/gitlab",
+		"gitlab.example.com/ops/ci/terraform",
+		"github.com/user/gitlab-ci-lint",
+		"github.com/alice/webapp",
+	}
+	for i := range rels {
+		rels[i] = filepath.FromSlash(rels[i])
+	}
+	idx := make([]int, len(rels))
+	for i := range idx {
+		idx[i] = i
+	}
+	names := func(q string) []string {
+		var out []string
+		for _, m := range findMatches(q, idx, rels) {
+			out = append(out, filepath.ToSlash(rels[m.item]))
+		}
+		return out
+	}
+	for q, want := range map[string][]string{
+		// Host and group don't count, only the repository name.
+		"gitlab": {"gitlab.example.com/ops/ci/gitlab", "github.com/user/gitlab-ci-lint"},
+		"vault":  {"gitlab.example.com/ops/platform/vault"},
+		// "/" switches to full-path matching.
+		"ops/ci/":  {"gitlab.example.com/ops/ci/gitlab", "gitlab.example.com/ops/ci/terraform"},
+		"ci/terra": {"gitlab.example.com/ops/ci/terraform"},
+		// No name matches: fall back to the full path.
+		"alweb": {"github.com/alice/webapp"},
+	} {
+		if got := names(q); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("findMatches(%q) = %v, want %v", q, got, want)
+		}
+	}
+
+	// Highlights point into the full path, at the name.
+	ms := findMatches("gitlab", idx, rels)
+	rel := rels[ms[0].item]
+	if hl := ms[0].hl; len(hl) != 6 || rel[hl[0]:hl[5]+1] != "gitlab" || hl[0] != nameStart(rel) {
+		t.Errorf("highlight offsets %v don't cover the name in %q", hl, rel)
+	}
+}
+
 func TestSplitQuery(t *testing.T) {
 	hosts, q := splitQuery("@gh  web @ app")
 	if len(hosts) != 1 || hosts[0] != "gh" || q != "web app" {

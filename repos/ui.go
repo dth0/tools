@@ -277,12 +277,46 @@ func (m *model) filter() {
 			m.matches = append(m.matches, match{item: i})
 		}
 	} else {
-		// Ties keep the input order, so recently used repos win.
-		for _, fm := range fuzzy.Find(q, rels) {
-			m.matches = append(m.matches, match{item: idx[fm.Index], hl: fm.MatchedIndexes})
-		}
+		m.matches = append(m.matches, findMatches(q, idx, rels)...)
 	}
 	m.cursor, m.offset = 0, 0
+}
+
+// findMatches fuzzy-matches q against the repository names (last path
+// segment), so a term that also appears in the host or group doesn't match
+// every repo below it. A query containing "/" matches the full path instead,
+// as does any query that matches no name (e.g. "ghuserproj"). Ties keep the
+// input order, so recently used repos win.
+func findMatches(q string, idx []int, rels []string) []match {
+	var out []match
+	if !strings.Contains(q, "/") {
+		names := make([]string, len(rels))
+		for i, rel := range rels {
+			names[i] = rel[nameStart(rel):]
+		}
+		for _, fm := range fuzzy.Find(q, names) {
+			start := nameStart(rels[fm.Index])
+			hl := make([]int, len(fm.MatchedIndexes))
+			for j, o := range fm.MatchedIndexes {
+				hl[j] = start + o
+			}
+			out = append(out, match{item: idx[fm.Index], hl: hl})
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	// Paths use the OS separator; let "/" in the query match it everywhere.
+	pq := strings.ReplaceAll(q, "/", string(filepath.Separator))
+	for _, fm := range fuzzy.Find(pq, rels) {
+		out = append(out, match{item: idx[fm.Index], hl: fm.MatchedIndexes})
+	}
+	return out
+}
+
+// nameStart returns the byte offset of the last path segment in rel.
+func nameStart(rel string) int {
+	return strings.LastIndexByte(rel, filepath.Separator) + 1
 }
 
 func (m *model) current() (item, bool) {

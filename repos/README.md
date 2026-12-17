@@ -112,8 +112,13 @@ where you were.
 
 #### Searching
 
-- Plain text is fuzzy-matched against the path relative to the base
-  directory, for example `ghuserproj` → `github.com/user/proj`.
+- Plain text is fuzzy-matched against the repository name (the last path
+  segment), so `gitlab` finds `…/ci/gitlab` but not every repo on a
+  `gitlab-…` host.
+- A query containing `/` is matched against the whole path relative to the
+  base directory, for example `ops/ci/` or `user/proj`. The whole path is
+  also used when no repository name matches, so `ghuserproj` →
+  `github.com/user/proj` still works.
 - Terms starting with `@` filter by host instead, also fuzzily:
 
   ```
@@ -142,6 +147,7 @@ The preview pane hides itself when the terminal is narrower than 80 columns.
 repos clone https://github.com/user/proj        # → ~/Repos/github.com/user/proj, then cd there
 repos clone git@github.com:user/proj.git        # → same place
 repos clone <url> work/proj                     # → ~/Repos/work/proj (explicit path)
+repos clone -r <url>                            # also clone submodules, recursively
 ```
 
 The target directory is `<base>/<host>/<path>`, derived from the URL:
@@ -164,6 +170,25 @@ fails. Credential and SSH host-key prompts still work. If the target already
 exists, `clone` refuses to run. After a failed clone, the empty `host/owner`
 folders are removed.
 
+#### Submodules
+
+`-r` (or `--recurse-submodules`) clones submodules too, including nested
+ones. It's a `clone` flag, so it goes after `clone` and before the URL:
+`repos clone -r <url>`.
+
+Without `-r`, `clone` checks the new repository for submodules that weren't
+fetched. If it finds any, it lists them and asks:
+
+```
+! This repository has 2 submodules that weren't fetched: libs/core, vendor/ui
+  Fetch them now? [y/N]
+```
+
+Answering `y` runs `git submodule update --init --recursive` with the same
+progress line. Anything else skips them and prints that command so you can
+run it later. Without a terminal (in a script or a pipe), `clone` doesn't
+ask, and only prints the command.
+
 ## Configuration
 
 | Flag | Environment | Default | Description |
@@ -173,7 +198,8 @@ folders are removed.
 | `--depth <n>` | | `2` | Depth of the file tree in the **Tree** tab |
 | `--init <shell>` | | | Print the shell function (`bash`, `zsh`) and exit |
 
-Flags go before the subcommand: `repos --base ~/work clone <url>`.
+These flags go before the subcommand: `repos --base ~/work clone <url>`.
+`clone`'s own `-r` flag goes after it (see [Submodules](#submodules)).
 
 To enable icons permanently, add `export REPO_ICONS=1` to your shell
 config.
