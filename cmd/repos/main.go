@@ -1,4 +1,4 @@
-// repos is a fuzzy project picker and cloner for ~/Repos.
+// repos is a fuzzy project picker and cloner for ~/workspaces.
 //
 // A child process can't change its parent shell's working directory, so repos
 // prints the selected path on stdout and a small shell function does the cd:
@@ -95,7 +95,7 @@ func defaultBase() string {
 	if v := os.Getenv("REPOS_DIR"); v != "" {
 		return v
 	}
-	return "~/Repos"
+	return "~/workspaces"
 }
 
 func fatal(err error) {

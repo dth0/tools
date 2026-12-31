@@ -2,13 +2,13 @@
 
 A fuzzy picker and cloner for your local git repositories.
 
-`repos` keeps every clone under one base directory (`~/Repos` by default),
+`repos` keeps every clone under one base directory (`~/workspaces` by default),
 organised by where it came from, and gives you a terminal UI to jump between
 them. You can see each repo's git status at a glance and act on a repo
 without leaving the picker.
 
 ```
-❯ fuz                                    @github.com  2/34  ~/Repos
+❯ fuz                                    @github.com  2/34  ~/workspaces
 ▌ github.com/sahilm/fuzzy         master ╭──────────────────────────────────────╮
   github.com/alice/webapp       ● main   │ Info │ Tree                          │
   github.com/bob/cli-tool   ↑2 ↓1 main   │ github.com/sahilm/fuzzy               │
@@ -139,14 +139,14 @@ The preview pane hides itself when the terminal is narrower than 80 columns.
   doesn't look inside repositories.
 - Hidden directories are skipped.
 - Top-level folders that aren't repositories and contain none are listed
-  too, so a flat layout like `~/Repos/dotfiles` keeps working.
+  too, so a flat layout like `~/workspaces/dotfiles` keeps working.
 
 ### Clone a repository
 
 ```sh
-repos clone https://github.com/user/proj        # → ~/Repos/github.com/user/proj, then cd there
+repos clone https://github.com/user/proj        # → ~/workspaces/github.com/user/proj, then cd there
 repos clone git@github.com:user/proj.git        # → same place
-repos clone <url> work/proj                     # → ~/Repos/work/proj (explicit path)
+repos clone <url> work/proj                     # → ~/workspaces/work/proj (explicit path)
 repos clone -r <url>                            # also clone submodules, recursively
 ```
 
@@ -193,7 +193,7 @@ ask, and only prints the command.
 
 | Flag | Environment | Default | Description |
 |---|---|---|---|
-| `--base <dir>` | `REPOS_DIR` | `~/Repos` | Base directory for picking and cloning |
+| `--base <dir>` | `REPOS_DIR` | `~/workspaces` | Base directory for picking and cloning |
 | `--icons` | `REPO_ICONS=1` | off | Show Nerd Font icons (needs a patched font) |
 | `--depth <n>` | | `2` | Depth of the file tree in the **Tree** tab |
 | `--init <shell>` | | | Print the shell function (`bash`, `zsh`) and exit |
