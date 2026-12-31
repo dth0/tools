@@ -4,6 +4,7 @@
 // prints the selected path on stdout and a small shell function does the cd:
 //
 //	eval "$(repos --init zsh)"   # defines the `repos` shell function
+//	repos --init fish | source   # the same, for fish
 //
 // Usage:
 //
@@ -23,12 +24,29 @@ import (
 	"github.com/dth0/tools/internal/homedir"
 )
 
-const shellInit = `repos() {
+const posixInit = `repos() {
   local dir
   dir="$(command repos "$@")" || return
   [ -n "$dir" ] && cd "$dir"
 }
 `
+
+const fishInit = `function repos
+    set -l dir (command repos $argv); or return
+    test -n "$dir"; and cd "$dir"
+end
+`
+
+// shellInit returns the code that defines the `repos` function in shell.
+func shellInit(shell string) (string, error) {
+	switch shell {
+	case "bash", "zsh", "sh":
+		return posixInit, nil
+	case "fish":
+		return fishInit, nil
+	}
+	return "", fmt.Errorf("unsupported shell %q (supported: bash, zsh, fish)", shell)
+}
 
 // exitCancelled is returned when the user dismisses the picker.
 const exitCancelled = 130
@@ -36,19 +54,18 @@ const exitCancelled = 130
 func main() {
 	base := flag.String("base", defaultBase(), "directory containing the repositories (env: REPOS_DIR)")
 	depth := flag.Int("depth", 2, "tree depth shown in the preview pane")
-	initShell := flag.String("init", "", "print shell integration for `shell` (bash, zsh) and exit")
+	initShell := flag.String("init", "", "print shell integration for `shell` (bash, zsh, fish) and exit")
 	icons := flag.Bool("icons", envBool("REPO_ICONS"), "show Nerd Font icons; needs a patched font (env: REPO_ICONS=1)")
 	flag.Usage = usage
 	flag.Parse()
 
 	if *initShell != "" {
-		switch *initShell {
-		case "bash", "zsh", "sh":
-			fmt.Print(shellInit)
-			return
-		default:
-			fatal(fmt.Errorf("unsupported shell %q (supported: bash, zsh)", *initShell))
+		code, err := shellInit(*initShell)
+		if err != nil {
+			fatal(err)
 		}
+		fmt.Print(code)
+		return
 	}
 
 	root, err := filepath.EvalSymlinks(homedir.Expand(*base))

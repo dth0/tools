@@ -83,6 +83,12 @@ repos() {
 }
 ```
 
+For fish, add this to `~/.config/fish/config.fish` instead:
+
+```fish
+repos --init fish | source
+```
+
 The function shadows the binary, and `command repos` skips the function to
 run the binary. Without the function, `repos` only prints the path.
 
@@ -196,7 +202,7 @@ ask, and only prints the command.
 | `--base <dir>` | `REPOS_DIR` | `~/workspaces` | Base directory for picking and cloning |
 | `--icons` | `REPO_ICONS=1` | off | Show Nerd Font icons (needs a patched font) |
 | `--depth <n>` | | `2` | Depth of the file tree in the **Tree** tab |
-| `--init <shell>` | | | Print the shell function (`bash`, `zsh`) and exit |
+| `--init <shell>` | | | Print the shell function (`bash`, `zsh`, `fish`) and exit |
 
 These flags go before the subcommand: `repos --base ~/work clone <url>`.
 `clone`'s own `-r` flag goes after it (see [Submodules](#submodules)).
