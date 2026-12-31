@@ -47,12 +47,12 @@ without leaving the picker.
 
 ## Install
 
-Requires Go and `git`.
+Requires Go and `git`. Run these from the root of this repository:
 
 ```sh
-make install                     # installs to ~/.local/bin/repos
-make install BINDIR=/usr/local/bin   # or somewhere else
-make uninstall                   # removes it again (same BINDIR rules)
+make install-repos                         # installs to ~/.local/bin/repos
+make install-repos BINDIR=/usr/local/bin   # or somewhere else
+make uninstall-repos                       # removes it again (same BINDIR rules)
 ```
 
 The build must run with `CGO_ENABLED=0`, which the Makefile sets for you. One
@@ -228,9 +228,11 @@ config.
 
 ## Development
 
+From the root of the repository:
+
 ```sh
 make test     # go test ./...
-make build    # ./repos
+make repos    # builds ./bin/repos
 ```
 
 | File | Contents |

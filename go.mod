@@ -1,4 +1,4 @@
-module repos
+module github.com/dth0/tools
 
 go 1.27.3
 
