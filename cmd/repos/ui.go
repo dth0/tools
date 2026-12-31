@@ -14,6 +14,11 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/sahilm/fuzzy"
+
+	"github.com/dth0/tools/internal/desktop"
+	"github.com/dth0/tools/internal/git"
+	"github.com/dth0/tools/internal/homedir"
+	"github.com/dth0/tools/internal/style"
 )
 
 // pick runs the interactive picker and prints the chosen path on stdout.
@@ -62,7 +67,7 @@ func orderByHistory(root string, rels []string) []item {
 	byPath := make(map[string]item, len(rels))
 	for _, rel := range rels {
 		p := filepath.Join(root, rel)
-		byPath[p] = item{rel: rel, path: p, git: isRepo(p)}
+		byPath[p] = item{rel: rel, path: p, git: git.IsRepo(p)}
 	}
 	items := make([]item, 0, len(rels))
 	for _, p := range loadHistory() {
@@ -96,12 +101,12 @@ type model struct {
 	depth int
 	tty   *os.File
 	r     *lipgloss.Renderer
-	st    styles
+	st    style.Styles
 	icons bool
 
 	items   []item
 	matches []match
-	status  map[string]gitStatus
+	status  map[string]git.Status
 	info    map[string]repoInfo
 	loading map[string]bool
 	readme  map[string][]string // rendered README lines by "path@width"
@@ -122,7 +127,7 @@ type model struct {
 type (
 	statusMsg struct {
 		path string
-		st   gitStatus
+		st   git.Status
 	}
 	infoMsg struct {
 		path string
@@ -141,18 +146,18 @@ type (
 )
 
 func newModel(root string, depth int, items []item, r *lipgloss.Renderer, icons bool, tty *os.File) *model {
-	st := newStyles(r)
+	st := style.New(r)
 	in := textinput.New()
 	in.Prompt = "❯ "
-	in.PromptStyle = st.accent
+	in.PromptStyle = st.Accent
 	in.Placeholder = "search repositories"
-	in.PlaceholderStyle = st.faint
+	in.PlaceholderStyle = st.Faint
 	in.Focus()
 
 	m := &model{
 		root: root, depth: depth, tty: tty, r: r, st: st, icons: icons,
 		items:   items,
-		status:  map[string]gitStatus{},
+		status:  map[string]git.Status{},
 		info:    map[string]repoInfo{},
 		loading: map[string]bool{},
 		readme:  map[string][]string{},
@@ -174,7 +179,7 @@ func (m *model) Init() tea.Cmd {
 		cmds = append(cmds, func() tea.Msg {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			return statusMsg{path, loadStatus(path)}
+			return statusMsg{path, git.LoadStatus(path)}
 		})
 	}
 	return tea.Batch(cmds...)
@@ -379,14 +384,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case editorMsg:
 		if msg.err != nil {
-			return m, m.setFlash(m.st.red.Render("editor: " + msg.err.Error()))
+			return m, m.setFlash(m.st.Red.Render("editor: " + msg.err.Error()))
 		}
 		m.chosen = msg.path
 		return m, tea.Quit
 
 	case deletedMsg:
 		if msg.err != nil {
-			return m, m.setFlash(m.st.red.Render("delete failed: " + msg.err.Error()))
+			return m, m.setFlash(m.st.Red.Render("delete failed: " + msg.err.Error()))
 		}
 		m.removeItem(msg.path)
 		rel, _ := filepath.Rel(m.root, msg.path)
@@ -450,7 +455,7 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		recordHistory(it.path)
-		return m, tea.ExecProcess(editorCommand(it.path, m.tty), func(err error) tea.Msg {
+		return m, tea.ExecProcess(desktop.EditorCommand(it.path, m.tty), func(err error) tea.Msg {
 			return editorMsg{it.path, err}
 		})
 	case "ctrl+b":
@@ -462,10 +467,10 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		tty := m.tty
 		return m, func() tea.Msg {
-			if err := copyToClipboard(it.path, tty); err != nil {
-				return flashMsg{m.st.red.Render("copy failed: " + err.Error())}
+			if err := desktop.CopyToClipboard(it.path, tty); err != nil {
+				return flashMsg{m.st.Red.Render("copy failed: " + err.Error())}
 			}
-			return flashMsg{"copied " + tildify(it.path)}
+			return flashMsg{"copied " + homedir.Tildify(it.path)}
 		}
 	case "ctrl+d":
 		if it, ok := m.current(); ok {
@@ -492,14 +497,14 @@ func (m *model) browse() tea.Cmd {
 	remote := m.info[it.path].Remote
 	return func() tea.Msg {
 		if remote == "" && it.git {
-			remote, _ = git(it.path, "remote", "get-url", "origin")
+			remote, _ = git.Run(it.path, "remote", "get-url", "origin")
 		}
 		url := webURL(remote)
 		if url == "" {
-			return flashMsg{m.st.yellow.Render("no remote to open")}
+			return flashMsg{m.st.Yellow.Render("no remote to open")}
 		}
-		if err := openBrowser(url); err != nil {
-			return flashMsg{m.st.red.Render("open failed: " + err.Error())}
+		if err := desktop.OpenBrowser(url); err != nil {
+			return flashMsg{m.st.Red.Render("open failed: " + err.Error())}
 		}
 		return flashMsg{"opened " + url}
 	}
@@ -543,9 +548,9 @@ func (m *model) View() string {
 }
 
 func (m *model) viewHeader() string {
-	count := m.st.faint.Render(fmt.Sprintf("%d/%d  %s", len(m.matches), len(m.items), tildify(m.root)))
+	count := m.st.Faint.Render(fmt.Sprintf("%d/%d  %s", len(m.matches), len(m.items), homedir.Tildify(m.root)))
 	if m.host != "" {
-		pill := m.st.tabActive.Render("@" + m.host)
+		pill := m.st.TabActive.Render("@" + m.host)
 		if m.icons {
 			pill = m.iconText(hostIcon(m.host+string(filepath.Separator), true)) + " " + pill
 		}
@@ -559,14 +564,14 @@ func (m *model) viewHeader() string {
 
 func (m *model) viewFooter() string {
 	if m.confirm != nil {
-		msg := m.st.red.Render("Delete ") + m.st.bold.Render(tildify(m.confirm.path)) + m.st.red.Render("?")
+		msg := m.st.Red.Render("Delete ") + m.st.Bold.Render(homedir.Tildify(m.confirm.path)) + m.st.Red.Render("?")
 		if st, ok := m.status[m.confirm.path]; ok && (st.Dirty() || st.Ahead > 0) {
-			msg += m.st.yellow.Render(" It has uncommitted or unpushed work.")
+			msg += m.st.Yellow.Render(" It has uncommitted or unpushed work.")
 		}
-		return ansi.Truncate(msg+m.st.faint.Render("  [y/N]"), m.width, "…")
+		return ansi.Truncate(msg+m.st.Faint.Render("  [y/N]"), m.width, "…")
 	}
 	if m.flash != "" {
-		return ansi.Truncate(m.st.green.Render("● ")+m.flash, m.width, "…")
+		return ansi.Truncate(m.st.Green.Render("● ")+m.flash, m.width, "…")
 	}
 	keys := [][2]string{
 		{"↵", "cd"}, {"^o", "edit"}, {"^b", "browse"}, {"^y", "copy"},
@@ -574,9 +579,9 @@ func (m *model) viewFooter() string {
 	}
 	var parts []string
 	for _, k := range keys {
-		parts = append(parts, m.st.accent.Render(k[0])+" "+m.st.faint.Render(k[1]))
+		parts = append(parts, m.st.Accent.Render(k[0])+" "+m.st.Faint.Render(k[1]))
 	}
-	return ansi.Truncate(strings.Join(parts, m.st.faint.Render("  ·  ")), m.width, "…")
+	return ansi.Truncate(strings.Join(parts, m.st.Faint.Render("  ·  ")), m.width, "…")
 }
 
 func (m *model) viewList(width, height int) string {
@@ -588,7 +593,7 @@ func (m *model) viewList(width, height int) string {
 	}
 	lines := make([]string, 0, height)
 	if len(m.matches) == 0 {
-		lines = append(lines, m.st.faint.Render("  no matches"))
+		lines = append(lines, m.st.Faint.Render("  no matches"))
 	}
 	for i := m.offset; i < len(m.matches) && len(lines) < height; i++ {
 		lines = append(lines, m.viewRow(m.matches[i], i == m.cursor, width))
@@ -603,7 +608,7 @@ func (m *model) viewRow(mt match, selected bool, width int) string {
 	it := m.items[mt.item]
 	marker := "  "
 	if selected {
-		marker = m.st.accent.Render("▌ ")
+		marker = m.st.Accent.Render("▌ ")
 	}
 	if m.icons {
 		marker += m.iconText(hostIcon(it.rel, it.git)) + " "
@@ -628,12 +633,12 @@ func (m *model) highlight(rel string, hl []int, selected bool) string {
 		hit[i] = true
 	}
 	split := strings.LastIndexByte(rel, '/') + 1
-	base := m.st.bold
+	base := m.st.Bold
 	if selected {
-		base = m.st.bold.Foreground(colAccent)
+		base = m.st.Bold.Foreground(style.ColorAccent)
 	}
 	// Style classes: 0 matched, 1 host/owner prefix, 2 repo name.
-	classStyles := [3]lipgloss.Style{m.st.matched, m.st.faint, base}
+	classStyles := [3]lipgloss.Style{m.st.Matched, m.st.Faint, base}
 	classOf := func(i int) int {
 		switch {
 		case hit[i]:
@@ -667,33 +672,33 @@ func (m *model) statusBadge(it item) string {
 	}
 	st, ok := m.status[it.path]
 	if !ok {
-		return m.st.faint.Render("…")
+		return m.st.Faint.Render("…")
 	}
 	if st.Err != nil {
-		return m.st.red.Render("!")
+		return m.st.Red.Render("!")
 	}
 	var parts []string
 	if st.Ahead > 0 {
-		parts = append(parts, m.st.green.Render(fmt.Sprintf("↑%d", st.Ahead)))
+		parts = append(parts, m.st.Green.Render(fmt.Sprintf("↑%d", st.Ahead)))
 	}
 	if st.Behind > 0 {
-		parts = append(parts, m.st.red.Render(fmt.Sprintf("↓%d", st.Behind)))
+		parts = append(parts, m.st.Red.Render(fmt.Sprintf("↓%d", st.Behind)))
 	}
 	if st.Dirty() {
-		parts = append(parts, m.st.yellow.Render("●"))
+		parts = append(parts, m.st.Yellow.Render("●"))
 	}
 	branch := st.Branch
 	if len(branch) > 18 {
 		branch = branch[:17] + "…"
 	}
-	parts = append(parts, m.st.faint.Render(branch))
+	parts = append(parts, m.st.Faint.Render(branch))
 	return strings.Join(parts, " ")
 }
 
 func (m *model) viewPreview(width, height int) string {
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(colBorder).
+		BorderForeground(style.ColorBorder).
 		Padding(0, 1).
 		Width(width - 2).
 		Height(height - 2)
@@ -708,17 +713,17 @@ func (m *model) viewPreview(width, height int) string {
 	var tabLine []string
 	for i, t := range tabs {
 		if tab(i) == m.tab {
-			tabLine = append(tabLine, m.st.tabActive.Render(t))
+			tabLine = append(tabLine, m.st.TabActive.Render(t))
 		} else {
-			tabLine = append(tabLine, m.st.tabIdle.Render(t))
+			tabLine = append(tabLine, m.st.TabIdle.Render(t))
 		}
 	}
-	lines := []string{strings.Join(tabLine, m.st.faint.Render(" │ ")), ""}
+	lines := []string{strings.Join(tabLine, m.st.Faint.Render(" │ ")), ""}
 
 	info, loaded := m.info[it.path]
 	switch {
 	case !loaded:
-		lines = append(lines, m.st.faint.Render("loading…"))
+		lines = append(lines, m.st.Faint.Render("loading…"))
 	case m.tab == tabTree:
 		lines = append(lines, strings.Split(strings.TrimRight(info.Tree, "\n"), "\n")...)
 	default:
@@ -736,47 +741,47 @@ func (m *model) viewPreview(width, height int) string {
 
 func (m *model) infoLines(it item, info repoInfo, width int) []string {
 	s := m.st
-	lines := []string{s.bold.Render(it.rel)}
+	lines := []string{s.Bold.Render(it.rel)}
 
 	if !it.git {
-		return append(lines, s.faint.Render("not a git repository — press tab for the file tree"))
+		return append(lines, s.Faint.Render("not a git repository — press tab for the file tree"))
 	}
 
 	if st, ok := m.status[it.path]; !ok {
-		lines = append(lines, s.faint.Render("reading status…"))
+		lines = append(lines, s.Faint.Render("reading status…"))
 	} else if st.Err != nil {
-		lines = append(lines, s.red.Render("git status failed: "+errText(st.Err)))
+		lines = append(lines, s.Red.Render("git status failed: "+errText(st.Err)))
 	} else {
-		parts := []string{s.accent.Render(" " + st.Branch)}
+		parts := []string{s.Accent.Render(" " + st.Branch)}
 		switch {
 		case !st.Upstream:
-			parts = append(parts, s.faint.Render("no upstream"))
+			parts = append(parts, s.Faint.Render("no upstream"))
 		case st.Ahead == 0 && st.Behind == 0:
-			parts = append(parts, s.faint.Render("up to date"))
+			parts = append(parts, s.Faint.Render("up to date"))
 		default:
 			if st.Ahead > 0 {
-				parts = append(parts, s.green.Render(fmt.Sprintf("↑%d ahead", st.Ahead)))
+				parts = append(parts, s.Green.Render(fmt.Sprintf("↑%d ahead", st.Ahead)))
 			}
 			if st.Behind > 0 {
-				parts = append(parts, s.red.Render(fmt.Sprintf("↓%d behind", st.Behind)))
+				parts = append(parts, s.Red.Render(fmt.Sprintf("↓%d behind", st.Behind)))
 			}
 		}
 		if st.Dirty() {
-			parts = append(parts, s.yellow.Render(fmt.Sprintf("● %d changed", len(st.Changes))))
+			parts = append(parts, s.Yellow.Render(fmt.Sprintf("● %d changed", len(st.Changes))))
 		} else {
-			parts = append(parts, s.green.Render("✓ clean"))
+			parts = append(parts, s.Green.Render("✓ clean"))
 		}
-		lines = append(lines, strings.Join(parts, s.faint.Render("  ·  ")))
+		lines = append(lines, strings.Join(parts, s.Faint.Render("  ·  ")))
 	}
 	if info.Remote != "" {
-		lines = append(lines, s.faint.Render(info.Remote))
+		lines = append(lines, s.Faint.Render(info.Remote))
 	}
 
 	if st, ok := m.status[it.path]; ok && st.Dirty() {
-		lines = append(lines, "", s.bold.Render("Changes"))
+		lines = append(lines, "", s.Bold.Render("Changes"))
 		for i, c := range st.Changes {
 			if i == 8 {
-				lines = append(lines, s.faint.Render(fmt.Sprintf("  … %d more", len(st.Changes)-i)))
+				lines = append(lines, s.Faint.Render(fmt.Sprintf("  … %d more", len(st.Changes)-i)))
 				break
 			}
 			lines = append(lines, "  "+m.changeLine(c))
@@ -784,14 +789,14 @@ func (m *model) infoLines(it item, info repoInfo, width int) []string {
 	}
 
 	if len(info.Commits) > 0 {
-		lines = append(lines, "", s.bold.Render("Recent commits"))
+		lines = append(lines, "", s.Bold.Render("Recent commits"))
 		for _, c := range info.Commits {
-			lines = append(lines, "  "+s.yellow.Render(c.Hash)+" "+s.faint.Render(fmt.Sprintf("%-4s", shortWhen(c.When)))+" "+c.Subject)
+			lines = append(lines, "  "+s.Yellow.Render(c.Hash)+" "+s.Faint.Render(fmt.Sprintf("%-4s", shortWhen(c.When)))+" "+c.Subject)
 		}
 	}
 
 	if len(info.Readme) > 0 {
-		lines = append(lines, "", s.bold.Render("README"))
+		lines = append(lines, "", s.Bold.Render("README"))
 		lines = append(lines, m.readmeLines(it.path, info, width)...)
 	}
 	return lines
@@ -814,9 +819,9 @@ func (m *model) readmeLines(path string, info repoInfo, width int) []string {
 	if lines == nil { // plain text, or glamour failed
 		for _, l := range info.Readme {
 			if strings.HasPrefix(l, "#") {
-				lines = append(lines, m.st.accent.Render(strings.TrimLeft(l, "# ")))
+				lines = append(lines, m.st.Accent.Render(strings.TrimLeft(l, "# ")))
 			} else {
-				lines = append(lines, m.st.faint.Render(l))
+				lines = append(lines, m.st.Faint.Render(l))
 			}
 		}
 	}
@@ -828,7 +833,7 @@ func (m *model) readmeLines(path string, info repoInfo, width int) []string {
 func (m *model) treeLabel(name string, isDir bool) string {
 	label := name
 	if isDir {
-		label = m.st.accent.Render(name + "/")
+		label = m.st.Accent.Render(name + "/")
 	}
 	if !m.icons {
 		return label
@@ -848,15 +853,15 @@ func (m *model) changeLine(c string) string {
 	var st lipgloss.Style
 	switch {
 	case code == "??":
-		st = m.st.faint
+		st = m.st.Faint
 	case strings.ContainsAny(code, "U"):
-		st = m.st.red
+		st = m.st.Red
 	case strings.ContainsAny(code, "D"):
-		st = m.st.red
+		st = m.st.Red
 	case strings.ContainsAny(code, "A"):
-		st = m.st.green
+		st = m.st.Green
 	default:
-		st = m.st.yellow
+		st = m.st.Yellow
 	}
 	return st.Render(code) + " " + path
 }

@@ -19,6 +19,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/dth0/tools/internal/homedir"
 )
 
 const shellInit = `repos() {
@@ -49,7 +51,7 @@ func main() {
 		}
 	}
 
-	root, err := filepath.EvalSymlinks(expandHome(*base))
+	root, err := filepath.EvalSymlinks(homedir.Expand(*base))
 	if err != nil {
 		fatal(err)
 	}
@@ -94,30 +96,6 @@ func defaultBase() string {
 		return v
 	}
 	return "~/Repos"
-}
-
-func expandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(p, "~"))
-		}
-	}
-	return p
-}
-
-// tildify abbreviates the home directory as ~ for display.
-func tildify(p string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return p
-	}
-	if p == home {
-		return "~"
-	}
-	if strings.HasPrefix(p, home+string(filepath.Separator)) {
-		return "~" + p[len(home):]
-	}
-	return p
 }
 
 func fatal(err error) {

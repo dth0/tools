@@ -239,15 +239,23 @@ make repos    # builds ./bin/repos
 |---|---|
 | `main.go` | Flags, subcommands, shell integration |
 | `ui.go` | Bubble Tea picker: model, keys, rendering |
-| `clone.go` | `clone` command and progress display |
-| `paths.go` | URL → path mapping, repository discovery |
-| `git.go` | git status parsing, preview info, web URLs |
+| `preview.go` | Preview pane data: remote, commits, README |
+| `clone.go` | `clone` command and submodules |
+| `progress.go` | git progress display |
+| `paths.go` | URL → path mapping, web URLs, repository discovery |
 | `history.go` | Recently-used history |
-| `actions.go` | Editor, browser, clipboard |
 | `markdown.go` | README rendering with glamour |
 | `icons.go` | Nerd Font icon table |
-| `styles.go` | Colour palette |
 | `tree.go` | File tree preview |
+
+Shared packages, under `internal/` at the root of the repository:
+
+| Package | Contents |
+|---|---|
+| `git` | Running git, status parsing |
+| `style` | Colour palette |
+| `desktop` | Editor, browser, clipboard |
+| `homedir` | `~` expansion and abbreviation |
 
 The tests in `ui_test.go` drive the picker model with key presses against
 real git repositories in a temporary directory.

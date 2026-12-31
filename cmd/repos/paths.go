@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/dth0/tools/internal/git"
 )
 
 // repoPath maps a git remote to a relative path of the form host/owner/repo:
@@ -47,6 +49,23 @@ func repoPath(url string) (string, error) {
 	return cleanRel(host + "/" + path)
 }
 
+// webURL turns a git remote into a browsable https URL.
+func webURL(remote string) string {
+	if strings.HasPrefix(remote, "https://") || strings.HasPrefix(remote, "http://") {
+		u := strings.TrimSuffix(strings.TrimRight(remote, "/"), ".git")
+		// Strip credentials such as https://user:token@host/...
+		scheme, rest, _ := strings.Cut(u, "://")
+		if at := strings.IndexByte(rest, '@'); at >= 0 && at < strings.IndexByte(rest+"/", '/') {
+			rest = rest[at+1:]
+		}
+		return scheme + "://" + rest
+	}
+	if p, err := repoPath(remote); err == nil {
+		return "https://" + filepath.ToSlash(p)
+	}
+	return ""
+}
+
 // cleanRel validates a slash-separated relative path so it can't escape the
 // base directory.
 func cleanRel(p string) (string, error) {
@@ -83,7 +102,7 @@ func listRepos(root string) ([]string, error) {
 				continue
 			}
 			childRel := filepath.Join(rel, name)
-			if isRepo(child) {
+			if git.IsRepo(child) {
 				names = append(names, childRel)
 				found = true
 				continue
@@ -105,11 +124,6 @@ func listRepos(root string) ([]string, error) {
 	}
 	sort.Strings(names)
 	return names, nil
-}
-
-func isRepo(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, ".git"))
-	return err == nil
 }
 
 func isDir(path string, e os.DirEntry) bool {

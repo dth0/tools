@@ -1,4 +1,5 @@
-package main
+// Package desktop talks to the user's editor, browser and clipboard.
+package desktop
 
 import (
 	"encoding/base64"
@@ -10,9 +11,9 @@ import (
 	"strings"
 )
 
-// editorCommand builds the command for $VISUAL / $EDITOR (default vi),
+// EditorCommand builds the command for $VISUAL / $EDITOR (default vi),
 // opening dir, with the terminal wired to tty.
-func editorCommand(dir string, tty *os.File) *exec.Cmd {
+func EditorCommand(dir string, tty *os.File) *exec.Cmd {
 	editor := os.Getenv("VISUAL")
 	if editor == "" {
 		editor = os.Getenv("EDITOR")
@@ -27,7 +28,8 @@ func editorCommand(dir string, tty *os.File) *exec.Cmd {
 	return cmd
 }
 
-func openBrowser(url string) error {
+// OpenBrowser opens url in the default browser.
+func OpenBrowser(url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -44,9 +46,9 @@ func openBrowser(url string) error {
 	return nil
 }
 
-// copyToClipboard tries the usual clipboard tools and falls back to the
+// CopyToClipboard tries the usual clipboard tools and falls back to the
 // OSC 52 escape sequence, which most modern terminals (and tmux) support.
-func copyToClipboard(text string, tty *os.File) error {
+func CopyToClipboard(text string, tty *os.File) error {
 	var candidates [][]string
 	if os.Getenv("WAYLAND_DISPLAY") != "" {
 		candidates = append(candidates, []string{"wl-copy"})
